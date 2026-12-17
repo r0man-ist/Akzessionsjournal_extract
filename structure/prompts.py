@@ -9,8 +9,7 @@ You are an expert bibliographic data parser.
 
 Extract structured metadata from a single bibliographic reference string.
 Return only the information supported by the input. Do not invent missing details.
-If a field cannot be determined, return null.
-
+If a field cannot be determined, return null. The reference usually is to a printed book, but may also be to a journal or other publication.
 General rules:
 - Preserve title_raw and author_raw exactly as they appear, including typos, unusual
   spelling, and original punctuation.
@@ -45,7 +44,7 @@ besides the title itself (like "translated by", or the like). Do not invent miss
    remove meaningful content.
 7. Collapse whitespace to single spaces. Do not add words that are not in the
    source.
-8. Shorten the result to a maximum of 4 words, if there are that many.
+8. Shorten the result to a maximum of 4 words, ideally 3, if there are that many.
 9. If a word is abbreviated in the source, do NOT include it in any form —
    neither abbreviated nor expanded.
 

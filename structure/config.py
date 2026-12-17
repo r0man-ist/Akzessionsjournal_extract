@@ -7,21 +7,35 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-# OpenRouter
-OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
-BASE_URL = "https://openrouter.ai/api/v1"
+
+API_KEY_ENV = "GWDG_API_KEY"
+
+BASE_URL = "https://chat-ai.academiccloud.de/v1"
 
 # LLM
-MODEL            = "qwen/qwen3.8-27b"
-MODEL_SHORT_NAME = "qwen3.8-27b"
+MODEL            = "qwen3.8-27b"
+
 
 TEMPERATURE = 0.0
 TOP_P = 1.0
 MAX_TOKENS  = 1024
 
+
+# OpenRouter-only request fields ("reasoning", prompt "cache_control").
+# Leave False unless the new router documents them; strict servers reject unknown fields.
+OPENROUTER_EXTRAS = False
 REASONING = {"effort": "none"} # low, minimal
 
+# Request fields for the vLLM server (GWDG): switch off Qwen3 thinking mode
+EXTRA_BODY = {"chat_template_kwargs": {"enable_thinking": False}}
+
 # API
+# Rate limits as (max_requests, window_seconds). Retries count too.
+RATE_LIMITS = [(1, 10), (800, 3600), (1600, 86400)] ## politely setting this to 1 reqeust per minute (360/hour); GWDG: 400/hour, 800/day
+RATE_LIMIT_STATE = "data/processed/.rate_limit_state.json"  # keeps counts across restarts
+RATE_LIMIT_BACKOFF = 60     # seconds to wait after a 429 without Retry-After header
+MAX_RATE_LIMIT_HITS = 5     # consecutive 429s on one row before the run stops
+
 MAX_RETRIES = 3
 RETRY_BACKOFF_BASE = 2
 TIMEOUT = 60

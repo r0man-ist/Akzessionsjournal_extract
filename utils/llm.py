@@ -5,12 +5,20 @@ from dotenv import load_dotenv
 from openai import OpenAI
 
 
-def build_client(base_url: str, timeout: int) -> OpenAI:
+def build_client(
+    base_url: str,
+    timeout: int,
+    api_key_env: str = "OPENROUTER_API_KEY",
+    max_retries: int = 2,
+) -> OpenAI:
+    """api_key_env: name of the .env variable holding the key.
+    max_retries: retries done silently inside the openai SDK. Set it to 0 when
+    a rate limit applies, because every hidden retry uses up quota."""
     load_dotenv()
-    api_key = os.getenv("OPENROUTER_API_KEY")
+    api_key = os.getenv(api_key_env)
     if not api_key:
-        raise ValueError("OPENROUTER_API_KEY is missing.")
-    return OpenAI(api_key=api_key, base_url=base_url, timeout=timeout)
+        raise ValueError(f"{api_key_env} is missing.")
+    return OpenAI(api_key=api_key, base_url=base_url, timeout=timeout, max_retries=max_retries)
 
 
 def simplify_schema(schema: dict) -> dict:
