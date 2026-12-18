@@ -49,3 +49,8 @@ INPUT_COLUMN = "Titel"
 
 # Processing
 BATCH_SIZE = 20
+
+# Rate limits
+REQUEST_INTERVAL = 10       # seconds between requests (also keeps you under 10/10s and 400/hr)
+DAILY_REMAINING_HEADER = "x-ratelimit-remaining-requests-day"   # response header with the daily quota left
+DAILY_RESET_BUFFER = 300    # extra seconds to wait after the daily reset
