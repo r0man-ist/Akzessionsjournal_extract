@@ -19,19 +19,13 @@ def _encode_image(image_path: Path) -> str:
 
 
 def transcribe_page(image_path: Path, prompt_text: str) -> OcrPage:
-    if not config.OPENROUTER_API_KEY:
-        raise RuntimeError(
-            "OPENROUTER_API_KEY is not set. Export it or add it to your .env file."
-        )
-
-    client = build_client(config.OPENROUTER_BASE_URL, timeout=180)
+    client = build_client(config.BASE_URL, timeout=180, api_key_env=config.API_KEY_ENV)
 
     response = client.chat.completions.create(
         model=config.MODEL,
-        temperature=config.TEMPERATURE,
         max_tokens=config.MAX_TOKENS,
         response_format=response_format(OcrPage, "OcrPage"),
-        extra_body={"reasoning": config.REASONING},
+        reasoning_effort=config.REASONING_EFFORT,
         messages=[
             {
                 "role": "user",

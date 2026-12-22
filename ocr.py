@@ -17,7 +17,7 @@ from ocr.models import OcrEntry, OcrPage
 from ocr.prompts import build_prompt
 from ocr.openrouter_client import transcribe_page
 from utils.iiif import find_manifest, load_iiif_canvas_map
-
+from concurrent.futures import ThreadPoolExecutor
 
 def ocr_page_to_df(page: OcrPage, source_image: str, source_url: str = "") -> pd.DataFrame:
     """Convert an OcrPage object into a DataFrame aligned to OcrEntry fields."""
@@ -57,6 +57,14 @@ def validate(df: pd.DataFrame) -> None:
     if gaps:
         print(f"[WARN] Possible gaps in accession_no sequence: {gaps}")
 
+def fetch_page(page_path: Path) -> None:
+    """OCR one page and save the result, unless it is already cached."""
+    cache_path = config.RAW_RESPONSES_DIR / f"{page_path.stem}.json"
+    if cache_path.exists():
+        return
+    print(f"Processing {page_path.name} ...")
+    page = transcribe_page(page_path, build_prompt(source_page=page_path.name))
+    cache_path.write_text(page.model_dump_json(indent=2), encoding="utf-8")
 
 def run_pipeline() -> pd.DataFrame:
     config.OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -75,6 +83,10 @@ def run_pipeline() -> pd.DataFrame:
         canvas_map = load_iiif_canvas_map(manifest_path)
         print(f"Loaded IIIF manifest: {len(canvas_map)} canvases mapped.")
 
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(fetch_page, pages))
+
+    
     all_dfs = []
 
     for page_path in pages:

@@ -98,9 +98,18 @@ CSV COLUMNS (in this exact order, as they appear in the scanned page)
 5. source_note      — dealer/source name + date, literal, ditto-resolved
                        per the general principle above (e.g. vendor
                        repeating while date changes)
-6. mark             — a symbol in the mark column, literal
+6. price_note       — a short note on the price terms, literal. Often "no"
+                       (= netto); sometimes a longer note, e.g. that the
+                       price is netto plus shipping. Do NOT expand
+                       abbreviations, and do NOT write "no" unless it is
+                       actually on the page
 7. price            — the price figure, literal
-8. fraction         — a column containing usually a fraction 
+8. invoice_date     — a second date, probably the invoice date
+                       (Rechnungsdatum). It may be written like a
+                       fraction, with the day over the month. Transcribe
+                       it literally, using "/" for a fraction line. Do NOT
+                       reformat it, add a missing year, or copy it from
+                       the date or source_note columns
 9. subject_group    — the subject group column, literal
 10. quantity         — the quantity/count column, literal
 11. binding_note    — remarks like "gbd.", "1", etc., literal

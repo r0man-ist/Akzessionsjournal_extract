@@ -35,17 +35,25 @@ class OcrEntry(BaseModel):
             "(e.g. vendor name repeating while date changes)."
         ),
     )
-    mark: str = Field(
+    price_note: str = Field(
         default="",
-        description="Symbol in the mark column, transcribed literally.",
+        description=(
+            "Short note on the price terms, in the column before the price. Often 'no' "
+            "(netto), sometimes longer, e.g. netto plus shipping. Transcribed literally, "
+            "never expanded. Empty string if blank."
+        ),
     )
     price: str = Field(
         default="",
         description="The price figure, transcribed literally.",
     )
-    fraction: str = Field(
+    invoice_date: str = Field(
         default="",
-        description="Contents of the fraction column, transcribed literally.",
+        description=(
+            "Second date in the row, in the column after the price, probably the invoice "
+            "date. May look like a fraction (day over month). Transcribed literally, "
+            "not reformatted or completed. Empty string if blank."
+        ),
     )
     subject_group: str = Field(
         default="",

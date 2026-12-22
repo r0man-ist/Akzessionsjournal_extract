@@ -3,26 +3,25 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
-# --- OpenRouter ---
-OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "")
-OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+# --- Requesty (EU gateway) ---
+API_KEY_ENV = "REQUESTY_API_KEY"
+BASE_URL    = "https://router.eu.requesty.ai/v1"
 
 
 # LLM
-MODEL            = "google/gemini-3.1-pro-preview"
-MODEL_SHORT_NAME = "gemini-3.1-pro-preview"
+MODEL            = "gemini-4-hydrogen@eu"
+
 
 # Generation params
-TEMPERATURE = 0.0
-MAX_TOKENS  = 8000
-REASONING   = {"effort": "minimal"}
+MAX_TOKENS       = 10000
+REASONING_EFFORT = "low"
 
 # --- Paths ---
 PROJECT_ROOT = Path(__file__).resolve().parent
-INPUT_DIR = PROJECT_ROOT / "../data/images/sample_3"      # page images go here
-OUTPUT_DIR = PROJECT_ROOT / "../data/raw"
-RAW_RESPONSES_DIR = OUTPUT_DIR / "raw_responses"  # per-page raw LLM output, for debugging
-COMBINED_CSV_PATH = OUTPUT_DIR / "combined.csv"
+INPUT_DIR = PROJECT_ROOT / "../data/Akz_1959_1-4143/images"      # page images go here
+OUTPUT_DIR = PROJECT_ROOT / "../data/Akz_1959_1-4143/OCR_output"  
+RAW_RESPONSES_DIR = OUTPUT_DIR / "raw"  # per-page raw LLM output, for debugging
+COMBINED_CSV_PATH = OUTPUT_DIR / "combined.csv"  # combined CSV of all pages
 
 
 

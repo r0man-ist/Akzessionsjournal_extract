@@ -5,11 +5,11 @@ from dotenv import load_dotenv
 from openai import OpenAI
 
 
-def build_client(base_url: str, timeout: int) -> OpenAI:
+def build_client(base_url: str, timeout: int, api_key_env: str = "OPENROUTER_API_KEY") -> OpenAI:
     load_dotenv()
-    api_key = os.getenv("OPENROUTER_API_KEY")
+    api_key = os.getenv(api_key_env)
     if not api_key:
-        raise ValueError("OPENROUTER_API_KEY is missing.")
+        raise ValueError(f"{api_key_env} is missing.")
     return OpenAI(api_key=api_key, base_url=base_url, timeout=timeout)
 
 
