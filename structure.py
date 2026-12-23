@@ -10,7 +10,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from dotenv import load_dotenv
-from openai import OpenAI, RateLimitError
+from openai import OpenAI
+from utils.throttle import RateLimitExhausted, Throttle, throttled_create
 
 from structure.config import (
     API_KEY_ENV,
@@ -35,66 +36,9 @@ from structure.config import (
 from structure.models import BibliographicRecord
 from structure.prompts import SYSTEM_PROMPT, USER_PROMPT
 from utils.llm import response_format, build_client
-from utils.rate_limit import RateLimiter
+from utils.throttle import RateLimiter
 
 logger = logging.getLogger(__name__)
-
-
-class RateLimitExhausted(RuntimeError):
-    """Raised so the run stops *without* writing the row; --resume retries it."""
-
-def seconds_until_utc_midnight() -> float:
-    now = datetime.now(timezone.utc)
-    tomorrow = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
-    return (tomorrow - now).total_seconds()
-
-
-class Throttle:
-    """Fixed gap between requests, plus long pauses when the server says so."""
-
-    def __init__(self, interval: float):
-        self.interval = interval
-        self.next_ok = 0.0
-        self.warned_no_header = False
-
-    def wait(self) -> None:
-        delay = self.next_ok - time.time()
-        if delay > 60:
-            logger.info(
-                "Pausing %.0f min (until %s).",
-                delay / 60,
-                time.strftime("%Y-%m-%d %H:%M", time.localtime(self.next_ok)),
-            )
-        if delay > 0:
-            time.sleep(delay)
-        self.next_ok = time.time() + self.interval
-
-    def pause(self, seconds: float) -> None:
-        self.next_ok = max(self.next_ok, time.time() + seconds)
-
-    def check_headers(self, headers) -> None:
-        """Pause until the daily quota resets once the header reaches 0."""
-        remaining = headers.get(DAILY_REMAINING_HEADER)
-        if remaining is None:
-            if not self.warned_no_header:
-                logger.warning(
-                    "No %s header in the response; the daily limit is not being checked.",
-                    DAILY_REMAINING_HEADER,
-                )
-                self.warned_no_header = True
-            return
-        logger.info("Daily requests left: %s", remaining)
-        if int(remaining) <= 0:
-            reset = headers.get("ratelimit-reset")
-            seconds = float(reset) if reset else seconds_until_utc_midnight()
-            logger.info("Daily quota used up.")
-            self.pause(seconds + DAILY_RESET_BUFFER)
-
-def _retry_after(err: RateLimitError) -> float:
-    try:
-        return float(err.response.headers.get("retry-after"))
-    except (TypeError, ValueError, AttributeError):
-        return RATE_LIMIT_BACKOFF
 
 
 def build_messages(reference: str) -> list[dict]:
@@ -112,18 +56,16 @@ def build_messages(reference: str) -> list[dict]:
 
 def parse_reference(client: OpenAI, throttle: Throttle, reference: str) -> BibliographicRecord:
     last_error = None
-    attempt = 0
-    rate_limit_hits = 0
     if OPENROUTER_EXTRAS:
         extra = {"extra_body": {"reasoning": REASONING}}
     else:
         extra = {"extra_body": EXTRA_BODY}
 
-    while attempt < MAX_RETRIES:
-        attempt += 1
+    for attempt in range(1, MAX_RETRIES + 1):
         try:
-            throttle.wait()  # every request, including retries
-            raw = client.chat.completions.with_raw_response.create(
+            response = throttled_create(
+                client,
+                throttle,
                 model=MODEL,
                 temperature=TEMPERATURE,
                 max_tokens=MAX_TOKENS,
@@ -131,8 +73,6 @@ def parse_reference(client: OpenAI, throttle: Throttle, reference: str) -> Bibli
                 messages=build_messages(reference),
                 **extra,
             )
-            throttle.check_headers(raw.headers)
-            response = raw.parse()
 
             # Some routers return HTTP 200 with choices=None and the
             # real problem tucked into an `error` field instead of raising.
@@ -149,17 +89,8 @@ def parse_reference(client: OpenAI, throttle: Throttle, reference: str) -> Bibli
 
             return BibliographicRecord.model_validate_json(content)
 
-        except RateLimitError as e:
-            # A 429 says nothing about the reference, so it doesn't use up an attempt.
-            rate_limit_hits += 1
-            if rate_limit_hits > MAX_RATE_LIMIT_HITS:
-                raise RateLimitExhausted(
-                    f"Still rate-limited after {MAX_RATE_LIMIT_HITS} back-offs: {e}"
-                ) from e
-            attempt -= 1
-            logger.warning("Server rate-limited us (429).")
-            throttle.check_headers(e.response.headers)  # daily quota gone? pause until reset
-            throttle.pause(_retry_after(e))
+        except RateLimitExhausted:
+            raise  # stop the run without writing this row
 
         except Exception as e:
             logger.warning(
@@ -197,7 +128,8 @@ def process_csv(
     resume: bool = False,
 ):
     client = build_client(BASE_URL, TIMEOUT, api_key_env=API_KEY_ENV, max_retries=0)
-    throttle = Throttle(REQUEST_INTERVAL)
+    throttle = Throttle(REQUEST_INTERVAL, DAILY_REMAINING_HEADER, DAILY_RESET_BUFFER,
+                    RATE_LIMIT_BACKOFF, MAX_RATE_LIMIT_HITS)
 
     already_done = count_existing_rows(output_path) if resume else 0
     if resume and already_done:

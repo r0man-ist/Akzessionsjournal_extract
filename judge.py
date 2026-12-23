@@ -9,20 +9,25 @@ import pandas as pd
 from openai import OpenAI
 
 from match.config import (
-    BASE_URL,
-    MAX_RETRIES,
-    MAX_TOKENS,
-    MODEL,
-    RETRY_BACKOFF_BASE,
-    TEMPERATURE,
-    TIMEOUT,
-    REASONING
+    API_KEY_ENV,
+    DAILY_REMAINING_HEADER,
+    DAILY_RESET_BUFFER,
+    EXTRA_BODY,
+    MAX_RATE_LIMIT_HITS,
+    RATE_LIMIT_BACKOFF,
+    REQUEST_INTERVAL,
 )
 from match.models import JudgmentResult
 from match.prompts import SYSTEM_PROMPT, USER_PROMPT
 from utils.jsonl_log import EventLogger
 from utils.llm import build_client, response_format
 from utils.sru import get_record
+from utils.throttle import RateLimitExhausted, Throttle, throttled_create
+
+# one throttle per process; retry.py imports it too
+THROTTLE = Throttle(REQUEST_INTERVAL, DAILY_REMAINING_HEADER, DAILY_RESET_BUFFER,
+                    RATE_LIMIT_BACKOFF, MAX_RATE_LIMIT_HITS)
+
 
 logger = logging.getLogger(__name__)
 
@@ -55,23 +60,16 @@ def judge_candidate(client: OpenAI, row: dict, record_xml: str, ppn: str) -> Jud
     last_error = None
     for attempt in range(1, MAX_RETRIES + 1):
         try:
-            response = client.chat.completions.create(
+            response = throttled_create(
+                client,
+                THROTTLE,
                 model=MODEL,
                 temperature=TEMPERATURE,
                 max_tokens=MAX_TOKENS,
                 response_format=response_format(JudgmentResult, "JudgmentResult"),
-                extra_body={"reasoning": REASONING},
+                extra_body=EXTRA_BODY,
                 messages=[
-                    {
-                        "role": "system",
-                        "content": [
-                            {
-                                "type": "text",
-                                "text": SYSTEM_PROMPT,
-                                "cache_control": {"type": "ephemeral"},
-                            }
-                        ],
-                    },
+                    {"role": "system", "content": SYSTEM_PROMPT},
                     {"role": "user", "content": prompt},
                 ],
             )
@@ -87,6 +85,8 @@ def judge_candidate(client: OpenAI, row: dict, record_xml: str, ppn: str) -> Jud
                 raise RuntimeError(f"Empty content in response: {response.model_dump()}")
 
             return JudgmentResult.model_validate_json(content)
+        except RateLimitExhausted:
+            raise  # stop the run; don't log a fake "uncertain" judgment
 
         except Exception as e:
             logger.warning(
@@ -142,7 +142,7 @@ def main():
 
     logging.basicConfig(level=logging.INFO)
 
-    client = build_client(BASE_URL, TIMEOUT)
+    client = build_client(BASE_URL, TIMEOUT, api_key_env=API_KEY_ENV, max_retries=0)
     df = pd.read_csv(args.input_csv, sep=args.sep, dtype=str)
 
     rankings = latest_ranking_events(args.input_jsonl)

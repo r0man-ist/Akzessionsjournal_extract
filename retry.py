@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from match.config import BASE_URL, MAX_TOKENS, MODEL, TEMPERATURE, TIMEOUT, REASONING
-from judge import judge_candidate, already_judged
+from match.config import API_KEY_ENV, BASE_URL, EXTRA_BODY, MAX_TOKENS, MODEL, TEMPERATURE, TIMEOUT
+from judge import judge_candidate, already_judged, THROTTLE
 from match.models import DiagnosisResult
 from match.prompts import RETRY_SYSTEM_PROMPT, RETRY_USER_PROMPT
 from match.ranking import DEFAULT_TOLERANCE, is_plausible, specificity
@@ -16,6 +16,7 @@ from match.rollup import needs_retry, row_judgment_summary
 from utils.jsonl_log import EventLogger
 from utils.llm import build_client, response_format
 from utils.sru import get_record, run_query
+from utils.throttle import RateLimitExhausted, throttled_create
 
 logger = logging.getLogger(__name__)
 
@@ -85,23 +86,16 @@ def tried_queries(jsonl_path: Path, row_id: str) -> set[str]:
 def diagnose_failure(client, row: dict, attempts_text: str) -> DiagnosisResult | None:
     prompt = RETRY_USER_PROMPT.format(Titel=row.get("Titel"), attempts=attempts_text)
     try:
-        response = client.chat.completions.create(
+        response = throttled_create(
+            client,
+            THROTTLE,
             model=MODEL,
             temperature=TEMPERATURE,
             max_tokens=MAX_TOKENS,
             response_format=response_format(DiagnosisResult, "DiagnosisResult"),
-            extra_body={"reasoning": REASONING},
+            extra_body=EXTRA_BODY,
             messages=[
-                {
-                    "role": "system",
-                    "content": [
-                        {
-                            "type": "text",
-                            "text": RETRY_SYSTEM_PROMPT,
-                            "cache_control": {"type": "ephemeral"},
-                        }
-                    ],
-                },
+                {"role": "system", "content": RETRY_SYSTEM_PROMPT},
                 {"role": "user", "content": prompt},
             ],
         )
@@ -117,7 +111,9 @@ def diagnose_failure(client, row: dict, attempts_text: str) -> DiagnosisResult |
             raise RuntimeError(f"Empty content in response: {response.model_dump()}")
 
         return DiagnosisResult.model_validate_json(content)
-
+    
+    except RateLimitExhausted:
+        raise  # stop the run; a logged "diagnosis_failed" would use up one of the row's retries
     except Exception as e:
         logger.warning("Diagnosis failed for row: %s", e)
         return None
@@ -203,7 +199,7 @@ def main():
 
     logging.basicConfig(level=logging.INFO)
 
-    client = build_client(BASE_URL, TIMEOUT)
+    client = build_client(BASE_URL, TIMEOUT, api_key_env=API_KEY_ENV, max_retries=0)
     df = pd.read_csv(args.input_csv, sep=args.sep, dtype=str)
 
     rankings = latest_ranking_events(args.input_jsonl)
