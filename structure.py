@@ -6,7 +6,6 @@ import json
 import logging
 import os
 import time
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -36,7 +35,6 @@ from structure.config import (
 from structure.models import BibliographicRecord
 from structure.prompts import SYSTEM_PROMPT, USER_PROMPT
 from utils.llm import response_format, build_client
-from utils.throttle import RateLimiter
 
 logger = logging.getLogger(__name__)
 

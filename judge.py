@@ -16,6 +16,13 @@ from match.config import (
     MAX_RATE_LIMIT_HITS,
     RATE_LIMIT_BACKOFF,
     REQUEST_INTERVAL,
+    BASE_URL,
+    MAX_RETRIES,
+    MAX_TOKENS,
+    MODEL,
+    RETRY_BACKOFF_BASE,
+    TEMPERATURE,
+    TIMEOUT,
 )
 from match.models import JudgmentResult
 from match.prompts import SYSTEM_PROMPT, USER_PROMPT
