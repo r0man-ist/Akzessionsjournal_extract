@@ -13,13 +13,11 @@ from openai import OpenAI
 
 from structure.config import (
     BASE_URL,
-    INPUT_COLUMN,
-    INPUT_CSV,
     MAX_RETRIES,
     MAX_TOKENS,
     MODEL,
-    OUTPUT_CSV,
-    REASONING,
+    API_KEY_ENV,
+    REASONING_EFFORT,
     RETRY_BACKOFF_BASE,
     TEMPERATURE,
     TIMEOUT,
@@ -41,17 +39,11 @@ def parse_reference(client: OpenAI, reference: str) -> BibliographicRecord:
                 temperature=TEMPERATURE,
                 max_tokens=MAX_TOKENS,
                 response_format=response_format(BibliographicRecord, "BibliographicRecord"),
-                extra_body={"reasoning": REASONING},
+                extra_body={"reasoning_effort": REASONING_EFFORT},        
                 messages=[
                     {
                         "role": "system",
-                        "content": [
-                            {
-                                "type": "text",
-                                "text": SYSTEM_PROMPT,
-                                "cache_control": {"type": "ephemeral"},
-                            }
-                        ],
+                        "content": SYSTEM_PROMPT,
                     },
                     {
                         "role": "user",
@@ -123,7 +115,7 @@ def process_csv(
     max_rows: int | None,
     resume: bool = False,
 ):
-    client = build_client(BASE_URL, TIMEOUT)
+    client = build_client(BASE_URL, TIMEOUT, api_key_env=API_KEY_ENV)
 
     already_done = count_existing_rows(output_path) if resume else 0
     if resume and already_done:
@@ -186,18 +178,18 @@ def main():
     parser.add_argument(
         "--input",
         type=Path,
-        default=INPUT_CSV,
+        required=True,
     )
 
     parser.add_argument(
         "--output",
         type=Path,
-        default=OUTPUT_CSV,
+        required=True,
     )
 
     parser.add_argument(
         "--column",
-        default=INPUT_COLUMN,
+            
     )
 
     parser.add_argument(

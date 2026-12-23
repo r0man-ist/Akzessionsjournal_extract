@@ -112,7 +112,7 @@ def run_pipeline() -> pd.DataFrame:
     combined = pd.concat(all_dfs, ignore_index=True)
     validate(combined)
 
-    combined.to_csv(config.COMBINED_CSV_PATH, index=False, encoding="utf-8")
+    combined.to_csv(config.COMBINED_CSV_PATH, index=False, encoding="utf-8", sep=";")
     print(f"Wrote combined CSV: {config.COMBINED_CSV_PATH}")
 
     return combined
